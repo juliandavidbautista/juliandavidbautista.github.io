@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Julián David Bautista Martínez | Mechanical Engineering</title>
-<link rel="stylesheet" href="portfolio.css?v=466166e2bd"><link rel="icon" href="project-media/jb.svg" type="image/svg+xml"></head><body id="top">
+<link rel="stylesheet" href="portfolio.css?v=ed3b23ab55"><link rel="icon" href="project-media/jb.svg" type="image/svg+xml"></head><body id="top" class="home-page">
+<div class="scroll-progress" aria-hidden="true"></div>
 <script>
 try {
   if (!location.hash && !matchMedia('(prefers-reduced-motion: reduce)').matches && !sessionStorage.getItem('jb-intro')) {
@@ -16,7 +17,7 @@ try {
 <header class="wrap bar"><a class="brand" href="#top"><img src="project-media/jb.svg" alt="">Mechanical Engineering</a><nav aria-label="Main navigation"><a href="#projects">Projects</a><a href="#experience">Experience</a><a href="#skills">Skills</a><a href="#contact">Contact</a></nav></header>
 <main><div class="wrap hero"><div><div class="eyebrow">Mechanical engineering · Medellín, Colombia</div><h1><span>Julián David</span><span>Bautista Martínez</span></h1><p class="intro">At EAFIT, I take mechanical designs from SolidWorks to the workshop. I build chassis components with Kratos Formula SAE. My interests include energy and automation.</p><div class="actions"><a class="primary" href="#projects">Explore projects <span aria-hidden="true">↘</span></a><a href="#experience">My experience</a></div></div>
 <figure class="portrait"><div class="frame"><canvas data-art="portrait" aria-hidden="true"></canvas><img class="plate-mark" src="project-media/jb.svg" alt=""><img id="photo" hidden alt="Portrait of Julián David Bautista Martínez"></div><figcaption><span id="status" aria-live="polite">Julián Bautista · Medellín</span></figcaption></figure></div>
-<div class="paper"><div class="ruler"></div><section id="projects" class="wrap section"><div class="eyebrow">Project archive</div><h2>Selected work</h2><div class="filters" aria-label="Project filters"><button aria-pressed="true" data-filter="all">All work</button><button aria-pressed="false" data-filter="motorsport">Motorsport</button><button aria-pressed="false" data-filter="machines">Machines</button><button aria-pressed="false" data-filter="materials">Materials</button></div>
+<div class="paper"><section id="projects" class="wrap section"><div class="eyebrow">Project archive</div><h2>Selected work</h2><div class="filters" aria-label="Project filters"><button aria-pressed="true" data-filter="all">All work</button><button aria-pressed="false" data-filter="motorsport">Motorsport</button><button aria-pressed="false" data-filter="machines">Machines</button><button aria-pressed="false" data-filter="materials">Materials</button></div>
 <div class="cards"><article id="toolpath" class="card" data-group="machines">
   <a class="project-cover toolpath-visual" href="router.html">
     <img class="router" src="project-media/router-front.jpg" alt="The assembled five-bar router with the moving table below the spindle">
@@ -92,6 +93,30 @@ try {
 </footer>
 
 <script>
+const scrollProgress = document.querySelector('.scroll-progress');
+const motionPreference = matchMedia('(prefers-reduced-motion: no-preference)');
+let progressFrame = 0;
+
+function updateScrollProgress() {
+  if (progressFrame || !motionPreference.matches) return;
+  progressFrame = requestAnimationFrame(() => {
+    const page = document.scrollingElement;
+    const distance = page.scrollHeight - page.clientHeight;
+    const progress = distance > 0 ? Math.max(0, Math.min(1, page.scrollTop / distance)) : 0;
+    scrollProgress.style.setProperty('--scroll-progress', progress);
+    progressFrame = 0;
+  });
+}
+
+window.addEventListener('scroll', updateScrollProgress, {passive:true});
+window.addEventListener('resize', updateScrollProgress);
+window.addEventListener('pageshow', updateScrollProgress);
+motionPreference.addEventListener('change', updateScrollProgress);
+if ('ResizeObserver' in window) {
+  new ResizeObserver(updateScrollProgress).observe(document.body);
+}
+updateScrollProgress();
+
 const filters = document.querySelectorAll('[data-filter]');
 for (const button of filters) {
   button.onclick = () => {
@@ -146,6 +171,32 @@ function render(canvas) {
 }
 const observer=new ResizeObserver(entries=>entries.forEach(entry=>render(entry.target)));
 document.querySelectorAll('canvas').forEach(canvas=>observer.observe(canvas));
+const projectCards = document.querySelector('#projects .cards');
+const projectMotion = matchMedia('(prefers-reduced-motion: no-preference)');
+const touchLayout = matchMedia('(hover: none) and (pointer: coarse)');
+let previewedCover;
+
+projectCards.addEventListener('click', event => {
+  const isTouch = event.pointerType === 'touch' || (event.detail > 0 && touchLayout.matches);
+  if (!isTouch || !projectMotion.matches || event.defaultPrevented) return;
+
+  const card = event.target.closest('.card');
+  const cover = card?.querySelector('.project-cover');
+  if (!cover) return;
+
+  const link = event.target.closest('a');
+  if (link && (link !== cover || cover === previewedCover)) return;
+
+  // A first tap on the photo previews the graphic. The project link opens directly.
+  if (link) {
+    event.preventDefault();
+    previewedCover = cover;
+  }
+  card.classList.remove('project-touched');
+  void card.offsetWidth;
+  card.classList.add('project-touched');
+});
+
 const skillGrid = document.querySelector('.skillgrid');
 if ('IntersectionObserver' in window) {
   const skillObserver = new IntersectionObserver(entries => {
