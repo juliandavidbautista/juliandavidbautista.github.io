@@ -17,7 +17,25 @@ const explanations = [
   'A 276 mm link runs from each carriage pivot to the common table pivot. The joint angles change while the distance between pins stays constant.',
   'The 100 × 100 mm table translates with the common pivot. Its orientation stays fixed. The tool stays at the crosshair while the workpiece moves underneath.'
 ];
+let updateModel;
 function redraw() {
+  const solid=byId('solid'), machineMode=view.value==='machine';
+  solid.hidden=!machineMode;scene.hidden=machineMode;
+  byId('parts-control').hidden=machineMode;byId('height-control').hidden=!machineMode;
+  position.max=machineMode?46:40;
+  if(machineMode){
+    try{if(!updateModel)updateModel=createRouterModel(solid);}
+    catch(error){view.value='top';redraw();byId('guide').textContent='3D rendering is unavailable in this browser. The top view shows the same XY trajectory.';return;}
+    const elapsed=Number(position.value),target=Number(byId('height').value);
+    const progress=Math.min(1,elapsed/3,(46-elapsed)/3);
+    const lift=45+(target-45)*progress;
+    const q=configuration(Math.min(40,Math.max(0,elapsed-3)));
+    updateModel(q,lift,elapsed);
+    byId('height-value').textContent=target+' mm';
+    byId('values').textContent='Time '+elapsed.toFixed(1)+' s · Z '+lift.toFixed(1)+' mm · Table ('+q.x.toFixed(1)+', '+q.y.toFixed(1)+') mm';
+    byId('guide').textContent=elapsed<3?'Approach · The Z slide lowers the tool while the table holds its starting position.':elapsed<=43?'XY cycle · The tool holds its height while the two carriages move the table.':'Retract · The table holds position while the Z slide raises the tool.';
+    return;
+  }
   const t = Number(position.value), q = configuration(t);
   const level = Number(stage.value), iso = view.value==='assembly';
   const w=scene.clientWidth,h=scene.clientHeight,dpr=Math.min(2,devicePixelRatio || 1);
@@ -76,18 +94,20 @@ function redraw() {
 let frame=0,started=0;
 function stop(){cancelAnimationFrame(frame);frame=0;byId('play').textContent='Play cycle';}
 function tick(now){
-  const seconds=Math.min(40,(now-started)/1000);
+  const seconds=Math.min(Number(position.max),(now-started)/1000);
   position.value=seconds;redraw();
-  if(seconds>=40)stop();else frame=requestAnimationFrame(tick);
+  if(seconds>=Number(position.max))stop();else frame=requestAnimationFrame(tick);
 }
 byId('play').onclick=()=>{
   if(frame){stop();return;}
-  if(Number(position.value)>=40)position.value=0;
+  if(Number(position.value)>=Number(position.max))position.value=0;
   started=performance.now()-Number(position.value)*1000;
   byId('play').textContent='Pause';frame=requestAnimationFrame(tick);
 };
 position.oninput=()=>{stop();redraw();};
-stage.onchange=view.onchange=redraw;
+stage.onchange=redraw;
+byId('height').oninput=redraw;
+view.onchange=()=>{stop();position.value=0;redraw();};
 byId('reset').onclick=()=>{stop();position.value=0;redraw();};
 new ResizeObserver(redraw).observe(scene);
 redraw();
