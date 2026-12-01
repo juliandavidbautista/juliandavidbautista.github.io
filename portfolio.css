@@ -92,13 +92,8 @@
 .toolpath-grid {stroke:var(--line);stroke-dasharray:2 4}
 .toolpath-trace,.impeller-blades,.coating-layer {stroke:currentColor;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
 .coating-layer {fill:currentColor;fill-opacity:.25}
-.project-actions {display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center}
-#replay-toolpath {padding:5px 9px;background:transparent;color:var(--ink);border:1px solid var(--deep);border-radius:3px;font:13px/1.5 var(--mono)}
-#replay-toolpath:hover {background:var(--ink);color:var(--paper)}
-@keyframes reveal-router {from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 @media(prefers-reduced-motion:no-preference) {
-  .card.is-playing .toolpath-visual img {animation:reveal-router .55s ease-out both}
-  .card.is-playing .toolpath-trace {stroke-dasharray:1;animation:engrave 1.5s .2s ease-in-out both}
+  .toolpath-visual:focus-visible .toolpath-trace {stroke-dasharray:1;animation:engrave 1.5s ease-in-out both}
   .impeller-blades {transform-origin:58px 43px;transition:transform .55s ease-out}
   .project-cover:is(:hover,:focus-visible) .impeller-blades {transform:rotate(45deg)}
   .coating-layer {transition:fill-opacity .25s ease}
@@ -136,6 +131,11 @@
     animation-delay:var(--skill-delay,0ms);
   }
 }
+.skillgrid .tags span.skill-touched {
+  z-index:1;
+  border-color:var(--orange);
+  color:var(--orange);
+}
 @media (hover:hover) and (pointer:fine) {
   .skillgrid .tags span:hover {
     z-index:1;
@@ -143,23 +143,70 @@
     color:var(--orange);
   }
 }
-@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+@media (prefers-reduced-motion:no-preference) {
   .skillgrid .tags span {
     transition:transform .2s ease, border-color .2s ease, box-shadow .2s ease, color .2s ease;
   }
-  .skillgrid .tags span:hover {
+  .skillgrid .tags span.skill-touched {
     transform:translateY(-2px) scale(1.035);
     box-shadow:0 0 16px color-mix(in srgb,var(--orange) 25%,transparent);
   }
-  .skillgrid .tags span:hover::after {
+  .skillgrid .tags span.skill-touched::after {
     content:"";
+  }
+  .skillgrid .tags span::after {
     position:absolute;
     pointer-events:none;
     inset:0;
     background:radial-gradient(38px circle at var(--skill-x,50%) var(--skill-y,50%),color-mix(in srgb,var(--orange) 24%,transparent),transparent);
   }
 }
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  #toolpath:hover .toolpath-trace {stroke-dasharray:1;animation:engrave 1.5s ease-in-out both}
+  .skillgrid .tags span:hover {
+    transform:translateY(-2px) scale(1.035);
+    box-shadow:0 0 16px color-mix(in srgb,var(--orange) 25%,transparent);
+  }
+  .skillgrid .tags span:hover::after {content:""}
+}
 @keyframes skills-enter {
   from {opacity:.3;transform:translateY(18px)}
   to {opacity:1;transform:translateY(0)}
+}
+
+/* Contact and portfolio navigation */
+.site-footer {border-top:1px solid var(--line)}
+.footer-grid {
+  display:grid;
+  grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));
+  gap:clamp(24px,5vw,72px);
+  padding-block:clamp(32px,5vw,66px);
+}
+.footer-identity img {display:block;margin-bottom:10px}
+.footer-identity p {font-size:clamp(22px,3vw,36px);line-height:1.1;letter-spacing:-.04em;font-weight:700;margin-bottom:8px}
+.footer-identity span {color:var(--muted)}
+.footer-grid nav {display:grid;align-content:start;justify-items:start;gap:8px}
+.footer-grid nav h2 {margin:0 0 6px;font:600 14px/1.4 var(--mono);color:var(--orange)}
+.footer-grid nav a,.footer-bottom a {text-decoration:none}
+.footer-grid nav a:hover,.footer-bottom a:hover {text-decoration:underline}
+.footer-bottom {display:flex;justify-content:flex-end;border-top:1px solid var(--line);padding-block:16px;color:var(--muted)}
+@media(max-width:680px) {
+  .footer-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .footer-identity {grid-column:1 / -1}
+}
+
+.footer-channels {display:flex;flex-wrap:wrap;gap:8px}
+.footer-grid .footer-channels a {
+  display:grid;
+  place-items:center;
+  width:44px;
+  height:44px;
+  border:1px solid var(--line);
+  border-radius:6px;
+}
+.footer-channels a:is(:hover,:focus-visible) {color:var(--orange);border-color:var(--orange)}
+.footer-channels svg {width:22px;height:22px}
+.footer-bottom {justify-content:space-between;gap:12px 24px;flex-wrap:wrap;font-size:14px}
+@media(max-width:440px) {
+  .footer-grid > nav:last-child {grid-column:1 / -1}
 }
