@@ -10,42 +10,70 @@ function configuration(t) {
 }
 const byId = id => document.getElementById(id);
 const scene = byId('machine'), ctx = scene.getContext('2d');
-const position = byId('position'), stage = byId('stage'), view = byId('view');
+const position = byId('position'), stage = byId('stage');
 const explanations = [
   'The base sets the reference frame. The guide centres are 500 mm apart. Each carriage can travel 300 mm along its guide.',
   'Each motor turns an SFU1204 screw. One revolution advances its carriage 4 mm. Watch the two carriage strokes change independently.',
   'A 276 mm link runs from each carriage pivot to the common table pivot. The joint angles change while the distance between pins stays constant.',
   'The 100 × 100 mm table translates with the common pivot. Its orientation stays fixed. The tool stays at the crosshair while the workpiece moves underneath.'
 ];
+const viewButtons=document.querySelectorAll('[data-view]');
+let currentView='machine';
+function setView(value){
+  currentView=value;
+  for(const button of viewButtons)button.setAttribute('aria-pressed',String(button.dataset.view===value));
+}
 let updateModel;
+let selectedPart='';
+const partButtons=document.querySelectorAll('[data-part]');
+for(const button of partButtons){
+  button.onclick=()=>{
+    selectedPart=selectedPart===button.dataset.part?'':button.dataset.part;
+    for(const item of partButtons)item.setAttribute('aria-pressed',String(item.dataset.part===selectedPart));
+    byId('part-description').textContent=selectedPart?button.querySelector('.ds').textContent:'Select a component to locate it on the machine.';
+    for(const item of partButtons)item.classList.toggle('sel',item.dataset.part===selectedPart);
+    redraw();
+  };
+}
 function redraw() {
-  const solid=byId('solid'), machineMode=view.value==='machine';
+  const solid=byId('solid'), exploded=currentView==='assembly', machineMode=currentView==='machine'||exploded;
   solid.hidden=!machineMode;scene.hidden=machineMode;
   byId('parts-control').hidden=machineMode;byId('height-control').hidden=!machineMode;
-  position.max=machineMode?46:40;
+  byId('part-inspector').hidden=!machineMode;
+  byId('height-control').hidden=!machineMode || exploded;
+  byId('labels').hidden=!machineMode || byId('show-labels').getAttribute('aria-pressed') !== 'true';
+  byId('show-labels').hidden=!machineMode;
+  position.max=exploded?16:machineMode?46:40;
   if(machineMode){
     try{if(!updateModel)updateModel=createRouterModel(solid);}
-    catch(error){view.value='top';redraw();byId('guide').textContent='3D rendering is unavailable in this browser. The top view shows the same XY trajectory.';return;}
+    catch(error){setView('top');redraw();byId('guide').textContent='3D rendering is unavailable in this browser. The top view shows the same XY trajectory.';return;}
     const elapsed=Number(position.value),target=Number(byId('height').value);
+    if(exploded){
+      const spread=1 - elapsed / Number(position.max);
+      updateModel(configuration(0),45,0,true,selectedPart,spread);
+      byId('values').textContent=elapsed.toFixed(1)+' s / 16 s';
+      byId('guide').textContent=elapsed===0?'Parts laid out':elapsed<16?'Assembling the router':'Machine assembled';
+      return;
+    }
     const progress=Math.min(1,elapsed/3,(46-elapsed)/3);
     const lift=45+(target-45)*progress;
     const q=configuration(Math.min(40,Math.max(0,elapsed-3)));
-    updateModel(q,lift,elapsed);
+    updateModel(q,lift,elapsed,false,selectedPart,0);
     byId('height-value').textContent=target+' mm';
     byId('values').textContent='Time '+elapsed.toFixed(1)+' s · Z '+lift.toFixed(1)+' mm · Table ('+q.x.toFixed(1)+', '+q.y.toFixed(1)+') mm';
     byId('guide').textContent=elapsed<3?'Approach · The Z slide lowers the tool while the table holds its starting position.':elapsed<=43?'XY cycle · The tool holds its height while the two carriages move the table.':'Retract · The table holds position while the Z slide raises the tool.';
     return;
   }
   const t = Number(position.value), q = configuration(t);
-  const level = Number(stage.value), iso = view.value==='assembly';
+  const level = Number(stage.value);
   const w=scene.clientWidth,h=scene.clientHeight,dpr=Math.min(2,devicePixelRatio || 1);
   if (!w || !h) return;
   if(scene.width!==Math.round(w*dpr)||scene.height!==Math.round(h*dpr)){
     scene.width=Math.round(w*dpr);scene.height=Math.round(h*dpr);
   }
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
-  const k=Math.min((w-30)/(iso?860:720),(h-22)/(iso?680:570));
-  const project=([x,y,z=0])=>iso?[w/2+k*(.86*x+.49*y),h*.69+k*(.25*x-.43*y-.83*z)]:[w/2+k*x,h/2-k*y];
+  const k=Math.min((w-30)/720,(h-22)/570);
+  const project=([x,y])=>[w/2+k*x,h/2-k*y];
   function path(points,color,width=2,fill=''){
     ctx.beginPath();points.map(project).forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
     if(fill){ctx.closePath();ctx.fillStyle=fill;ctx.fill();}
@@ -78,13 +106,7 @@ function redraw() {
     const track=[];
     for(let j=0;j<=q.side;j++)track.push([q.x+6.28-corners[j][0],q.y-63.21-corners[j][1],26]);
     track.push([6.28,-63.21,26]);path(track,'#ffce87',2);
-    if(iso){
-      for(const x of [-305,305])path([[x,-63.21,0],[x,-63.21,300]],'#a1afa4',5);
-      path([[-305,-63.21,300],[305,-63.21,300]],'#a1afa4',5);
-      path([[6.28,-63.21,300],[6.28,-63.21,118]],'#8e9b96',4);
-      path([[6.28,-63.21,140],[6.28,-63.21,51]],'#a6b9af',12);
-      path([[6.28,-63.21,51],[6.28,-63.21,26]],'#e6ede9',3);
-    }
+
     path([[-3.72,-63.21,26],[16.28,-63.21,26]],'#fff',1.5);
     path([[6.28,-73.21,26],[6.28,-53.21,26]],'#fff',1.5);
   }
@@ -92,7 +114,7 @@ function redraw() {
   byId('guide').textContent=explanations[level];
 }
 let frame=0,started=0;
-function stop(){cancelAnimationFrame(frame);frame=0;byId('play').textContent='Play cycle';}
+function stop(){cancelAnimationFrame(frame);frame=0;byId('play').textContent='Play';}
 function tick(now){
   const seconds=Math.min(Number(position.max),(now-started)/1000);
   position.value=seconds;redraw();
@@ -107,7 +129,21 @@ byId('play').onclick=()=>{
 position.oninput=()=>{stop();redraw();};
 stage.onchange=redraw;
 byId('height').oninput=redraw;
-view.onchange=()=>{stop();position.value=0;redraw();};
+byId('show-labels').onclick = event => {
+  const button = event.currentTarget;
+  button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
+  redraw();
+};
+for(const button of viewButtons){
+  button.onclick=()=>{
+    if(byId('electric-bay').checked)byId('electric-bay').click();
+    stop();
+    position.value=0;
+    setView(button.dataset.view);
+    redraw();
+    if(currentView==='assembly' && !matchMedia('(prefers-reduced-motion: reduce)').matches)byId('play').click();
+  };
+}
 byId('reset').onclick=()=>{stop();position.value=0;redraw();};
 new ResizeObserver(redraw).observe(scene);
 redraw();

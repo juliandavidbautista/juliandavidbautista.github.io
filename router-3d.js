@@ -5,7 +5,7 @@ function createRouterModel(canvas) {
   renderer.toneMapping=THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure=.88;
   const world = new THREE.Scene();
-  world.background = new THREE.Color(0x404843);
+  world.background = new THREE.Color(getComputedStyle(canvas.parentElement).backgroundColor);
   const camera = new THREE.PerspectiveCamera(37,1,1,5000);
   const orbit = new THREE.OrbitControls(camera,canvas);
   orbit.target.set(0,165,0);
@@ -48,6 +48,13 @@ function createRouterModel(canvas) {
     cylinder(0,length/2+2.5,0,width*.38,5,steel,motor);
     cylinder(0,length/2+12,0,width*.08,20,chrome,motor);
   }
+  const assemblies = {};
+  function assembly(key, parent, offset) {
+    const node = group(parent);
+    (assemblies[key] ||= []).push({node, offset});
+    return node;
+  }
+  assemblyRoot = assembly('frame', world, [0,0,0]);
   const deck=box(0,-2,0,676,4,526,steel);
   for(const x of [-325,325]){
     for(const h of [-142,-17])box(x,h,0,25.4,25.4,526,frameSteel);
@@ -58,13 +65,14 @@ function createRouterModel(canvas) {
     box(0,h,z,650,25.4,25.4,frameSteel);
   box(0,-129,0,650,3,500,aluminium);
   // Align the XY motor drive faces with the fixed deck edge.
-  const upper=group();
+  const upper=group(world);
   upper.position.z=-526/2-(-270+110/2);
-  assemblyRoot=upper;
+  assemblyRoot=assembly('frame',upper,[0,0,0]);
   for(const x of [-325,325])box(x,202,113,20,684,20,frameSteel);
   box(0,538,113,670,20,20,frameSteel);
   box(0,352,113,670,20,20,frameSteel);
   // Twin guide rods, Z lead screw and the moving tool clamp plate.
+  assemblyRoot=assembly('z',upper,[0,138,0]);
   const guideXs=[6.28-94.5,6.28+94.5];
   box(6.28,119,105,225,6,40,aluminium);
   box(6.28,365,105,225,6,52,aluminium);
@@ -80,33 +88,43 @@ function createRouterModel(canvas) {
   box(6.28,370,124,72,4,20,aluminium);
   for(const dx of [-25,25])fastener(6.28+dx,373,122,'y');
   box(6.28,405,101,72,6,68,aluminium);
+  assemblyRoot=assembly('zm',upper,[0,300,0]);
   stepper(6.28,440.5,101,56.4,65,false);
   for(const dx of [-23.5,23.5])for(const dz of [-23.5,23.5])
     fastener(6.28+dx,401,101+dz,'y');
+  assemblyRoot=assembly('zc',upper,[0,220,-45]);
   cylinder(6.28,385,101,10,24,aluminium);
   for(const h of [377,393])cylinder(6.28,h,101,10.4,2,dark);
+  assemblyRoot=assembly('head',upper,[0,95,-115]);
   const head=group();
   box(6.28,111,89,240,150,6,aluminium,head);
   box(6.28,113,99,28,26,18,steel,head);
   for(const x of guideXs)cylinder(x,113,96,10,48,steel,head);
-  cylinder(6.28,94,63.21,18,102,drive,head);
-  cylinder(6.28,145,63.21,15,15,dark,head);
+  const tool=assembly('tool',head,[100,15,-120]);
+  cylinder(6.28,94,63.21,18,102,drive,tool);
+  cylinder(6.28,145,63.21,15,15,dark,tool);
   for(const h of [65,124]){
     cylinder(6.28,h,63.21,20,8,aluminium,head);
     box(6.28,h,75,58,8,20,aluminium,head);
     for(const x of [-19,32])fastener(x,h+5,76,'y',head);
   }
-  box(6.28,99,46,9,16,4,0x296bb0,head);
-  cylinder(6.28,33,63.21,11,24,chrome,head);
-  const bit=mesh(new THREE.ConeGeometry(4,21,5),chrome,6.28,10.5,63.21,head);
+  box(6.28,99,46,9,16,4,0x296bb0,tool);
+  cylinder(6.28,33,63.21,11,24,chrome,tool);
+  const bit=mesh(new THREE.ConeGeometry(4,21,5),chrome,6.28,10.5,63.21,tool);
   bit.rotation.z=Math.PI;
+  assemblyRoot=assembly('work',upper,[0,35,-155]);
   const table=group();
   box(0,0,0,150,5,100,aluminium,table);
   for(const x of [-73,73])box(x,9,0,4,18,100,aluminium,table);
-  box(0,10,0,140,15,94,0xcaa16c,table);
-  for(const x of [-62,62])for(const z of [-39,39])fastener(x,17,z,'y',table);
-  const pivot=cylinder(0,65,0,11,36,chrome);
+  const blank=assembly('blank',table,[0,75,-55]);
+  box(0,10,0,140,15,94,0xcaa16c,blank);
+  for(const x of [-62,62])for(const z of [-39,39])fastener(x,17,z,'y',blank);
+  assemblyRoot=assembly('links',upper,[0,75,0]);
+  const linkGroup=assemblyRoot;
+  const pinGroup=assembly('pins',upper,[0,155,0]);
+  const pivot=cylinder(0,65,0,11,36,chrome,pinGroup);
   const chains=[-250,250].map(x=>{
+    assemblyRoot=assembly(x<0?'left':'right',upper,[Math.sign(x)*125,0,0]);
     // Closed outer frame and bolted saddle under each motor housing.
     for(const dx of [-52,52]){
       for(const h of [-142,-13])box(x+dx,h,-277,18,18,148,frameSteel);
@@ -117,20 +135,30 @@ function createRouterModel(canvas) {
     for(const dx of [-50,50])for(const z of [-226,-335])
       fastener(x+dx,3,z,'y');
     box(x,46,-211,93,94,6,aluminium);
+    const rail=assemblyRoot;
+    assemblyRoot=assembly(x<0?'lm':'rm',upper,[Math.sign(x)*125,15,-150]);
     stepper(x,48,-270,86,110,true);
+    assemblyRoot=assembly(x<0?'lc':'rc',upper,[Math.sign(x)*125,12,-65]);
     cylinder(x,48,-190,11,26,aluminium).rotation.x=Math.PI/2;
-    for(const dx of [-25,25])cylinder(x+dx,48,0,5,350,chrome).rotation.x=Math.PI/2;
+    assemblyRoot=rail;
+    for(const dx of [-25,25]){
+      const rod=cylinder(x+dx,48,0,5,350,chrome);
+      rod.rotation.x=Math.PI/2;
+      rod.name='linear-guide';
+    }
     cylinder(x,48,0,6,358,steel).rotation.x=Math.PI/2;
     for(const z of [-168,168]){
       box(x,27,z,85,54,10,aluminium);
       cylinder(x,48,z,13,15,drive).rotation.x=Math.PI/2;
     }
+    assemblyRoot=assembly('slides',upper,[Math.sign(x)*125,65,0]);
     const carriage=box(x,48,0,74,31,48,aluminium);
-    const pin=cylinder(x,69,0,10,28,chrome);
+    assemblyRoot=linkGroup;
+    const pin=cylinder(x,69,0,10,28,chrome,pinGroup);
     const link=box(0,74,0,20,12,276,steel);
     return {x,carriage,pin,link};
   });
-  assemblyRoot=world;
+  assemblyRoot=assembly('bay',world,[0,-25,-275]);
   // Electrical bay: power supplies, three drive channels and the Mega terminal shield.
   function moduleWithFins(x,z,w,h,d,color){
     box(x,-126+h/2,z,w,h,d,color);
@@ -165,7 +193,7 @@ function createRouterModel(canvas) {
   });
   housing.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   housing.computeVertexNormals();
-  world.add(new THREE.Mesh(housing,[aluminium,frameSteel].map(color=>
+  assemblyRoot.add(new THREE.Mesh(housing,[aluminium,frameSteel].map(color=>
     new THREE.MeshStandardMaterial({color,metalness:.32,roughness:.44}))));
   const panel=group();
   panel.position.set(0,frontHeight/2,(rearZ+frontZ)/2);
@@ -175,7 +203,7 @@ function createRouterModel(canvas) {
     cylinder(x,11.5,0,r,9,color,panel);
   }
   // Fresnel sheen keeps the clear lower guards readable from grazing angles.
-  const guards=group();
+  const guards=group(world);
   const glazing=new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,side:THREE.DoubleSide,
     vertexShader:'varying vec3 n;varying vec3 v;void main(){vec4 p=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;v=-p.xyz;gl_Position=projectionMatrix*p;}',
@@ -196,15 +224,107 @@ function createRouterModel(canvas) {
     orbit.update();paint();
   }
   inspect.addEventListener('change',setInspection);
+  let lastExploded=false, lastPart='';
+  const legend=[...document.querySelectorAll('[data-part]')];
+  const anchorPoint=new THREE.Vector3();
+  const owner=new Map();
+  for(const button of legend){
+    for(const member of button.dataset.members.split(' '))owner.set(member,button.dataset.part);
+  }
+  const orderedAssemblies=Object.keys(assemblies);
+  const coded=new THREE.Color();
+  for(const button of legend){
+    coded.set(button.dataset.color);
+    for(const member of button.dataset.members.split(' ')){
+      for(const {node} of assemblies[member])node.traverse(mesh=>{
+        if(mesh.isMesh && mesh.material.color)mesh.material.color.lerp(coded,.36);
+      });
+    }
+  }
+  const labels=legend.map(button=>{
+    const key=button.dataset.part;
+    const label=document.createElement('button');
+    label.className='tag';
+    label.innerHTML=button.querySelector('b').outerHTML;
+    const caption=document.createElement('span');
+    caption.textContent=button.dataset.name;
+    label.append(caption);
+    label.title=button.dataset.name;
+    label.setAttribute('aria-label',button.querySelector('b').textContent+' · '+button.dataset.name);
+    label.onclick=()=>button.click();
+    document.querySelector('#labels').append(label);
+    let anchor;
+    assemblies[key][0].node.traverse(object=>{
+      if(!anchor && object.isMesh)anchor=object;
+    });
+    if(key==='left')anchor=assemblies.left[0].node.getObjectByName('linear-guide');
+    if(key==='pins')anchor=chains[0].pin;
+    if(key==='frame')anchor=assemblies.frame[1].node.children[0];
+    const line=document.createElementNS('http://www.w3.org/2000/svg','line');
+    document.querySelector('.leaders').append(line);
+    return {key,label,anchor,line};
+  });
   function paint(){
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if(!w||!h)return;
     if(renderer.domElement.width!==Math.floor(w*renderer.getPixelRatio()) || renderer.domElement.height!==Math.floor(h*renderer.getPixelRatio())) renderer.setSize(w,h,false);camera.aspect=w/h;camera.zoom=.85*Math.min(1,w/h);camera.updateProjectionMatrix();
     renderer.render(world,camera);
+    if(document.getElementById('labels').hidden)return;
+    const points=labels.map(entry=>{
+      entry.anchor.getWorldPosition(anchorPoint).project(camera);
+      return {...entry,x:(1+anchorPoint.x)*w/2,y:(1-anchorPoint.y)*h/2};
+    }).sort((a,b)=>a.x-b.x);
+    // Five callouts per margin keep the mechanism visible. Each line ends at a real mesh.
+    const half=Math.ceil(points.length/2);
+    for(const [side,column] of [points.slice(0,half),points.slice(half)].entries()){
+      column.sort((a,b)=>a.y-b.y);
+      let previous=-Infinity;
+      column.forEach(({key,label,line,x,y},index)=>{
+        const active=key===lastPart;
+        label.classList.toggle('sel',active);
+        label.setAttribute('aria-pressed',String(active));
+        line.classList.toggle('active',active);
+        const gap=26;
+        const row=Math.max(15,previous+gap,Math.min(y,h-15-gap*(column.length-1-index)));
+        previous=row;
+        label.style.left=side?'auto':'6px';
+        label.style.right=side?'6px':'auto';
+        label.style.top=row+'px';
+        line.setAttribute('x1',side?w-6-label.offsetWidth:6+label.offsetWidth);
+        line.setAttribute('y1',row);
+        line.setAttribute('x2',x);
+        line.setAttribute('y2',y);
+      });
+    }
   }
   orbit.addEventListener('change',paint);
   new ResizeObserver(paint).observe(canvas);
-  return function update(q,lift,phase){
+  return function update(q,lift,phase,exploded,selected,spread){
+    for(const [i,key] of orderedAssemblies.entries()){
+      const t=Math.max(0,Math.min(1,spread*1.5-i/(orderedAssemblies.length-1)*0.5));
+      for(const {node,offset} of assemblies[key])node.position.fromArray(offset).multiplyScalar(t*t*(3-2*t));
+    }
+    if(exploded!==lastExploded || selected!==lastPart){
+      for(const [key,entries] of Object.entries(assemblies)){
+        for(const {node,offset} of entries){
+
+          node.traverse(object=>{
+            if(!object.isMesh)return;
+            for(const material of [].concat(object.material)){
+              material.emissive?.setHex(owner.get(key)===selected?0x276398:0);
+            }
+          });
+        }
+      }
+      if(exploded!==lastExploded){
+        orbit.target.set(0,exploded?270:165,0);
+        camera.position.set(800,440,-1130).multiplyScalar(exploded?1.62:1);
+        orbit.update();
+      }
+      guards.visible=deck.visible=!inspect.checked && !(selected==='bay' && !exploded);
+      lastExploded=exploded;
+      lastPart=selected;
+    }
     table.position.set(q.x,88,-q.y);pivot.position.set(q.x,75,-q.y);
     head.position.y=105.5+lift;bit.rotation.y=phase*14;
     for(const [i,c] of chains.entries()){

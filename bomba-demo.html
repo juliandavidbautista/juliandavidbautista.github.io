@@ -39,6 +39,13 @@ header h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size:
 header p { margin: 0; color: var(--muted); font-size: 13px; }
 .stage { position: relative; min-width: 0; min-height: 0; background: var(--stage); overflow: hidden; }
 .stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.leaders {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.leaders line {stroke:var(--muted);opacity:.72;marker-end:url(#arrow)}
+.leaders line.active {stroke:var(--accent);stroke-width:2;opacity:1;marker-end:url(#active-arrow)}
+.labels .tag {transform:translateY(-50%)}
+.labels .tag[hidden] {display:none}
+.stage .tag.sel {background:var(--panel);color:var(--accent);font-weight:700;z-index:2}
+@media(max-width:520px){.tag:not(.sel) .part-name{display:none}.labels .tag:not(.sel){padding:2px}}
 .labels { position: absolute; inset: 0; pointer-events: none; }
 .tag { position: absolute; transform: translate(-50%, -100%); pointer-events: auto; cursor: pointer;
   display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px 2px 3px; border-radius: 999px;
@@ -63,8 +70,8 @@ aside { min-width: 0; overflow-y: auto; background: var(--panel); border-left: 1
 button { font: inherit; font-weight: 500; font-size: 13px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
   background: var(--panel); color: var(--ink); cursor: pointer; text-align: center; }
 button:hover { border-color: var(--accent); }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+
+.controls button[aria-pressed="true"] { background:var(--accent); color:var(--panel); border-color:var(--accent); font-weight:700; }
 .group-label { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
 .hud { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .hud div { background: var(--panel); padding: 8px 10px; }
@@ -99,7 +106,7 @@ button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(
   </header>
   <div class="stage" id="stage">
     <canvas id="c" aria-label="3D centrifugal pump"></canvas>
-    <div class="labels" id="labels"></div>
+    <div class="labels" id="labels"><svg class="leaders" aria-hidden="true"><defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="var(--muted)"/></marker><marker id="active-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="var(--accent)"/></marker></defs></svg></div>
     <div class="hint" id="hint">Drag to rotate · Scroll or pinch to zoom</div>
   </div>
   <aside>
@@ -112,19 +119,19 @@ button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(
     <section>
       <div class="group-label">Animation</div>
       <div class="controls">
-        <button id="bArmado" class="primary">Show assembly</button>
-        <button id="bFunc">Show flow</button>
-        <button id="bPause">Pause</button>
+        <button id="bFunc" aria-pressed="true">Show flow</button>
+        <button id="bArmado" aria-pressed="false">Show assembly</button>
+        <button id="bPause" aria-pressed="false">Pause</button>
         <button id="bCut" aria-pressed="false">Cutaway</button>
       </div>
     </section>
     <section>
       <div class="group-label">Camera</div>
       <div class="controls">
-        <button id="vGeneral">Whole rig</button>
-        <button id="vBomba">Pump close-up</button>
+        <button id="vGeneral" aria-pressed="true">Whole rig</button>
+        <button id="vBomba" aria-pressed="false">Pump close-up</button>
         <button id="bTags" aria-pressed="true">Labels</button>
-        <button id="vArriba">Top view</button>
+        <button id="vArriba" aria-pressed="false">Top view</button>
       </div>
     </section>
     <section id="hudBox">
@@ -398,7 +405,7 @@ const STEPS = [
   [2, 4.5, "Assembly", "Seat the shaft", "A 2 mm bicycle spoke fits into the hub on the disc side of the impeller."],
   [4.5, 7, "Assembly", "Guide the shaft", "The shaft passes through two bushings in the column."],
   [7, 9.5, "Assembly", "Mount the motor", "Two cable ties hold the motor on the platform with its shaft pointing down."],
-  [9.5, 12, "Assembly", "Couple the shafts", "Epoxy putty replaced the printed coupling. Its alignment proved critical on the bench."],
+  [9.5, 12, "Assembly", "Couple the shafts", "When our PETG-printed coupling failed, we used epoxy putty to join the shafts. Its alignment proved critical on the bench."],
   [12, 15.5, "Assembly", "Set the clearance", "A 0.76 mm card spaces the impeller from the cover while the coupling sets."],
   [15.5, 19.5, "Assembly", "Close the volute", "Four M3 screws secure the housing beneath the cover."],
   [19.5, 23, "Installation", "Anchor the pump", "Epoxy fixes the feet to the tank floor. The motor stays above the water."],
@@ -419,19 +426,24 @@ const VIEWS = {
 };
 // (las vistas están en coordenadas de la escena: x, z_cad, −y_cad)
 let camGoal = null, userMoved = false;
+const cameraButtons = { general: $("vGeneral"), bomba: $("vBomba"), arriba: $("vArriba") };
+function markCamera(name) {
+  for (const [view, button] of Object.entries(cameraButtons)) button.setAttribute("aria-pressed", String(view === name));
+}
 function goView(name, instant) {
+  markCamera(name);
   const v = VIEWS[name]; camGoal = { t: new THREE.Vector3(...v.t), c: new THREE.Vector3(...v.c) };
   if (instant) { controls.target.copy(camGoal.t); camera.position.copy(camGoal.c); }
   userMoved = false;
 }
-controls.addEventListener("start", () => { userMoved = true; camGoal = null; });
+controls.addEventListener("start", () => { userMoved = true; camGoal = null; markCamera(null); });
 
 // ---------- etiquetas ----------
 const INFO = [
   { k: "imp", n: 1, name: "Impeller", col: "#2a6fd6", at: [14, 0, 6], d: "Six radial vanes on a 30 mm printed impeller transfer energy to the water." },
   { k: "vol", n: 2, name: "Volute", col: "#d9821a", at: [28, -8, 8], d: "The spiral housing collects the discharge and guides it to the nozzle. Its inlet is 10 mm in diameter." },
   { k: "tap", n: 3, name: "Cover and column", col: "#3a9a5c", at: [5, 0, 50], d: "Two bushings guide the shaft inside the 80 mm column. The motor sits above the water." },
-  { k: "aco", n: 4, name: "Epoxy coupling", col: "#8a8576", at: [4.5, 0, 14], d: "The putty connects the spoke to the motor shaft. Off-centre placement caused friction in the prototype." },
+  { k: "aco", n: 4, name: "Epoxy coupling", col: "#8a8576", at: [4.5, 0, 14], d: "After the PETG-printed coupling failed, we used epoxy putty to connect the spoke to the motor shaft. Off-centre placement caused friction in the prototype." },
   { k: "radio", n: 5, name: "Spoke shaft", col: "#5a5f66", at: [1, 0, 98], d: "A 2 mm diameter, 105 mm long stainless-steel bicycle spoke drives the impeller." },
   { k: "motor", n: 6, name: "130 DC motor", col: "#6d737b", at: [10, 0, 18], d: "The 3 V motor runs on two AA cells." },
   { k: "tank", n: 7, name: "Reservoir", col: "#4f6b8a", at: [-100, -75, 120], d: "The model starts with 2.5 L of water in the tank." },
@@ -442,11 +454,18 @@ const INFO = [
   { k: "elec", n: 12, name: "Electrical circuit", col: "#c0582b", at: [-128, -118, 40], d: "The switch controls power. The meters provide the readings for electrical input power." },
 ];
 const labelsEl = $("labels"), listEl = $("partsList");
-const tagEls = {}, listBtns = {};
+const tagEls = {}, listBtns = {}, leaders = {};
+const components = {...parts, tank, hose, jar, support, overflow, elec};
+const originalGlow = new Map();
+for (const p of INFO) components[p.k].userData.key = p.k;
 let selected = null;
 INFO.forEach((p) => {
   const b = document.createElement("button"); b.className = "tag"; b.type = "button";
-  b.innerHTML = `<b style="background:${p.col}">${p.n}</b>${p.name}`; b.addEventListener("click", () => select(p.k));
+  b.innerHTML = `<b style="background:${p.col}">${p.n}</b><span class="part-name">${p.name}</span>`; b.addEventListener("click", () => select(p.k));
+  b.setAttribute("aria-label", p.n + " · " + p.name);
+  const line = document.createElementNS("http://www.w3.org/2000/svg","line");
+  labelsEl.querySelector("svg").append(line);
+  leaders[p.k] = line;
   labelsEl.appendChild(b); tagEls[p.k] = b;
   const li = document.createElement("li"); const lb = document.createElement("button"); lb.type = "button";
   lb.innerHTML = `<b style="background:${p.col}">${p.n}</b><span><span class="nm">${p.name}</span><span class="ds">${p.d}</span></span>`;
@@ -455,10 +474,24 @@ INFO.forEach((p) => {
 const dimTag = document.createElement("div"); dimTag.className = "dim"; labelsEl.appendChild(dimTag);
 function select(k) {
   selected = selected === k ? null : k;
-  for (const key in tagEls) { tagEls[key].classList.toggle("sel", key === selected); listBtns[key].classList.toggle("sel", key === selected); }
-  for (const key in parts) {
-    parts[key].traverse((o) => { if (o.isMesh && o.material.emissive) o.material.emissive.setHex(key === selected ? 0x334455 : 0x000000); });
+  for (const [material,color] of originalGlow) material.emissive.copy(color);
+  originalGlow.clear();
+  for (const key in tagEls) {
+    const active = key === selected;
+    for (const button of [tagEls[key],listBtns[key]]) {
+      button.classList.toggle("sel",active);
+      button.setAttribute("aria-pressed",String(active));
+    }
+    leaders[key].classList.toggle("active",active);
   }
+  if (selected) components[selected].traverse(object => {
+    if (!object.isMesh) return;
+    for (const material of [].concat(object.material)) {
+      if (!material.emissive || originalGlow.has(material)) continue;
+      originalGlow.set(material,material.emissive.clone());
+      material.emissive.setHex(0x2876bb);
+    }
+  });
 }
 function anchorWorld(p, out) {
   out.set(p.at[0], p.at[1], p.at[2]);
@@ -467,9 +500,8 @@ function anchorWorld(p, out) {
 }
 
 // ---------- estado ----------
-let t = 0, playing = !reduceMotion, cut = false, showTags = true, last = performance.now();
+let t = T_RUN, playing = !reduceMotion, cut = false, showTags = true, last = performance.now();
 let curTank = 83, jarMl = 0, simSec = 0;
-if (reduceMotion) { t = T_RUN; }
 function resetRun() { jarMl = 0; simSec = 0; }
 
 function applyTimeline() {
@@ -494,11 +526,22 @@ function applyTimeline() {
 }
 function fmtTime(s) { const m = Math.floor(s / 60), r = Math.floor(s % 60); return `${m}:${String(r).padStart(2, "0")}`; }
 
+let displayedFlow;
+function syncPlaybackControls(running) {
+  if (displayedFlow !== running) {
+    $("bFunc").setAttribute("aria-pressed", String(running));
+    $("bArmado").setAttribute("aria-pressed", String(!running));
+    displayedFlow = running;
+  }
+  const paused = String(!playing);
+  if ($("bPause").getAttribute("aria-pressed") !== paused) $("bPause").setAttribute("aria-pressed", paused);
+}
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (playing) t += dt;
   applyTimeline();
   const running = t >= T_RUN;
+  syncPlaybackControls(running);
   // giro del rotor
   if (running && playing) { for (const k of SPIN) parts[k].rotation.z += dt * 2 * Math.PI * 2.2; }
   // simulación de llenado (×10)
@@ -522,17 +565,34 @@ function frame(now) {
   renderer.render(scene, camera);
   // etiquetas
   const r = canvas.getBoundingClientRect();
+  const points = [];
   INFO.forEach((p) => {
     const el = tagEls[p.k];
     let vis = showTags;
     if (["hose", "jar", "support", "overflow"].includes(p.k)) vis = vis && t >= 24;
     if (p.k === "elec") vis = vis && t >= 26.5;
-    if (["imp", "aco", "radio"].includes(p.k) && t >= 19.5 && camera.position.distanceTo(controls.target) > 600) vis = false;
-    if (!vis) { el.hidden = true; return; }
-    anchorWorld(p, tmp); tmp.project(camera);
-    if (tmp.z > 1 || Math.abs(tmp.x) > 1.1 || Math.abs(tmp.y) > 1.1) { el.hidden = true; return; }
-    el.hidden = false; el.style.left = ((tmp.x + 1) / 2 * r.width) + "px"; el.style.top = ((1 - tmp.y) / 2 * r.height - 6) + "px";
+    if (["imp", "aco", "radio"].includes(p.k) && t >= 19.5 && p.k !== selected && camera.position.distanceTo(controls.target) > 600) vis = false;
+    anchorWorld(p,tmp); tmp.project(camera);
+    vis = vis && tmp.z >= -1 && tmp.z <= 1 && Math.abs(tmp.x)<=1 && Math.abs(tmp.y)<=1;
+    el.hidden = !vis;
+    const line = leaders[p.k];
+    line.style.display = vis ? "" : "none";
+    if (vis) points.push({el,line,x:(tmp.x+1)*r.width/2,y:(1-tmp.y)*r.height/2});
   });
+  points.sort((a,b)=>a.x-b.x);
+  const half=Math.ceil(points.length/2);
+  for(const [side,column] of [points.slice(0,half),points.slice(half)].entries()){
+    column.sort((a,b)=>a.y-b.y);
+    let previous=-Infinity;
+    const gap=Math.min(28,(r.height-32)/Math.max(1,column.length-1));
+    column.forEach(({el,line,x,y},i)=>{
+      const row=Math.max(16,previous+gap,Math.min(y,r.height-16-gap*(column.length-1-i)));
+      previous=row;
+      el.style.left=side?"auto":"6px"; el.style.right=side?"6px":"auto"; el.style.top=row+"px";
+      line.setAttribute("x1",side?r.width-6-el.offsetWidth:6+el.offsetWidth);
+      line.setAttribute("y1",row); line.setAttribute("x2",x); line.setAttribute("y2",y);
+    });
+  }
   if (t >= 24) { tmp.set(250, 0, (curTank + 285) / 2); W.localToWorld(tmp); tmp.project(camera);
     dimTag.hidden = tmp.z > 1; dimTag.textContent = "H = " + H.toFixed(1) + " cm"; dimTag.style.left = ((tmp.x + 1) / 2 * r.width) + "px"; dimTag.style.top = ((1 - tmp.y) / 2 * r.height) + "px"; }
   else dimTag.hidden = true;
@@ -553,7 +613,7 @@ window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", the
 new MutationObserver(themeColors).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
 // ---------- tamaño ----------
-function resize() { const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function resize() { const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.zoom = Math.min(1, camera.aspect / 1.4); camera.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(stage); resize();
 
 // ---------- controles ----------
@@ -572,11 +632,16 @@ canvas.addEventListener("pointerup", (e) => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
   const r = canvas.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(mouse, camera);
-  const hit = ray.intersectObjects(Object.values(parts), true)[0];
+  const visibleHit = hit => {
+    for(let node=hit.object;node;node=node.parent) if(!node.visible)return false;
+    return true;
+  };
+  const hit = ray.intersectObjects(Object.values(parts),true).find(visibleHit)
+    || ray.intersectObjects([tank,hose,jar,support,overflow,elec],true).find(visibleHit);
   if (hit) { let o = hit.object; while (o && !o.userData.key) o = o.parent; if (o && INFO.find((p) => p.k === o.userData.key)) select(o.userData.key); }
 });
 
-goView(reduceMotion ? "general" : "armado", true); camGoal.auto = true; camGoal.name = reduceMotion ? "general" : "armado";
+goView("general", true); camGoal.auto = true; camGoal.name = "general";
 if (reduceMotion) { playing = false; $("bPause").textContent = "Resume"; }
 requestAnimationFrame(frame);
 window.__bomba = { setT: (x) => { t = x; }, play: (p) => { playing = p; }, view: goView, cut: (c) => { cut = c; } };

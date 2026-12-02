@@ -1,0 +1,124 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Five-bar CNC router · Assembly viewer</title><style>
+*{box-sizing:border-box}body{margin:0}[hidden]{display:none!important}
+
+/* Layout: banco de pruebas a pantalla completa (escena 3D) + tablero lateral de control que pasa abajo en el teléfono */
+:root {
+  --bg: #eef1f4;
+  --panel: #ffffff;
+  --ink: #16202b;
+  --muted: #5b6876;
+  --line: #d3dae2;
+  --accent: #1f5fa8;
+  --accent-soft: #e2ecf8;
+  --water: #2f86e0;
+  --ok: #1d8a52;
+  --stage: #e4e8ed;
+  --chip: rgba(255,255,255,.92);
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", Roboto, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11161c; --panel: #18202a; --ink: #e6ecf2; --muted: #96a3b1; --line: #2a3542;
+  --accent: #6aa6f0; --accent-soft: #1d2b3d; --water: #5aa8f5; --ok: #49c184; --stage: #151b22; --chip: rgba(24,32,42,.92);
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #11161c; --panel: #18202a; --ink: #e6ecf2; --muted: #96a3b1; --line: #2a3542;
+  --accent: #6aa6f0; --accent-soft: #1d2b3d; --water: #5aa8f5; --ok: #49c184; --stage: #151b22; --chip: rgba(24,32,42,.92);
+  color-scheme: dark; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 14px; line-height: 1.45; }
+.app { height: 100%; display: grid; grid-template-columns: minmax(0,1fr) 340px; grid-template-rows: auto minmax(0,1fr); }
+header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px;
+  padding-block: 12px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  border-bottom: 1px solid var(--line); background: var(--panel); }
+header h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: 20px; letter-spacing: -.01em; text-wrap: balance; }
+header p { margin: 0; color: var(--muted); font-size: 13px; }
+.stage { position: relative; min-width: 0; min-height: 0; background: var(--stage); overflow: hidden; }
+.stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.labels { position: absolute; inset: 0; pointer-events: none; }
+.tag { position: absolute; transform: translate(-50%, -100%); pointer-events: auto; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px 2px 3px; border-radius: 999px;
+  background: var(--chip); border: 1px solid var(--line); font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.tag b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-family: var(--mono); font-size: 11px; color: #fff; }
+.tag.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.tag:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hint { position: absolute; left: 12px; bottom: 10px; font-size: 12px; color: var(--muted); background: var(--chip); padding: 3px 8px; border-radius: 6px; }
+.dim { position: absolute; transform: translate(8px, -50%); font-family: var(--mono); font-size: 12px; font-weight: 500; color: #b4432a;
+  background: var(--chip); padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line); white-space: nowrap; pointer-events: none; }
+aside { min-width: 0; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 18px; padding-block: 16px 24px;
+  padding-left: 16px; padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.step { display: flex; flex-direction: column; gap: 6px; }
+.eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.step h2 { margin: 0; font-family: var(--display); font-size: 19px; font-weight: 700; line-height: 1.2; text-wrap: balance; }
+.step p { margin: 0; color: var(--ink); }
+.progress { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.progress i { display: block; height: 100%; width: 0; background: var(--accent); }
+.controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+button { font: inherit; font-weight: 500; font-size: 13px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--ink); cursor: pointer; text-align: center; }
+button:hover { border-color: var(--accent); }
+
+.controls button.primary, .controls button[aria-pressed="true"] { background:var(--accent); color:var(--panel); border-color:var(--accent); font-weight:700; }
+.group-label { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.hud { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.hud div { background: var(--panel); padding: 8px 10px; }
+.hud span { display: block; font-size: 11px; color: var(--muted); }
+.hud strong { font-family: var(--mono); font-weight: 500; font-size: 15px; font-variant-numeric: tabular-nums; }
+.hud .wide { grid-column: 1 / -1; }
+.hud .wide strong { font-family: var(--body); font-size: 13.5px; font-weight: 600; }
+.hud .ok { color: var(--ok); }
+.parts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.parts li button { width: 100%; display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; text-align: left;
+  border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 8px 2px; background: transparent; }
+.parts li button:hover { background: var(--accent-soft); }
+.parts li button.sel { background: var(--accent-soft); }
+.parts b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-family: var(--mono); font-size: 11px; color: #fff; }
+.parts .nm { font-weight: 600; }
+.parts .ds { display: none; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.parts .sel .ds { display: block; }
+@media (max-width: 820px) {
+  html, body { height: auto; }
+  .app { height: auto; grid-template-columns: minmax(0,1fr); grid-template-rows: auto auto auto; }
+  .stage { height: 64vh; min-height: 360px; }
+  aside { border-left: 0; border-top: 1px solid var(--line); padding-left: max(16px, env(safe-area-inset-left, 0px)); }
+  .tag { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+
+select{font:inherit;width:100%;padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+aside label{display:block;margin:6px 0}input[type=range]{width:100%}.stage .tag.sel{z-index:2}.step p{min-height:1.5em}.hint{pointer-events:none}#values{font:12px var(--mono)}header p{margin:0}
+
+.leaders{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.leaders line{stroke:var(--muted);stroke-width:1;opacity:.55}
+.leaders line.active{stroke:var(--accent);stroke-width:2.5;opacity:1}
+.stage .tag{transform:translateY(-50%)}
+.stage .tag.sel{color:var(--accent);font-weight:700;background:var(--panel);box-shadow:0 0 0 2px var(--accent)}
+.stage .tag.sel b{outline:2px solid var(--accent);outline-offset:1px}
+.parts button.sel{box-shadow:inset 3px 0 var(--accent)}
+.parts li button{padding-left:7px}
+@media(max-width:520px){.stage .tag:not(.sel) span{display:none}.stage .tag:not(.sel){padding:2px}}
+</style></head><body><main class="app"><header><h1>Five-bar CNC router</h1><p>Assembly and motion simulation · Dimensions in mm</p></header>
+<div class="stage"><canvas id="solid" aria-label="Three-dimensional router"></canvas><canvas id="machine" aria-label="Planar toolpath" hidden></canvas><div class="labels" id="labels"><svg class="leaders" aria-hidden="true"></svg></div></div>
+<aside><section class="step"><div class="eyebrow">Assembly viewer</div><h2 id="guide">Machine in operation</h2><p id="part-description" aria-live="polite">Select a number on the machine or in the parts list.</p></section>
+<section><div class="group-label" id="view-heading">View</div><div class="controls" role="group" aria-labelledby="view-heading">
+<button type="button" data-view="machine" aria-pressed="true">Machine in operation</button>
+<button type="button" data-view="assembly" aria-pressed="false">Show assembly</button>
+<button type="button" data-view="top" aria-pressed="false">Top view</button></div>
+
+<label id="parts-control">Show <select id="stage"><option value="0">Base and guides</option><option value="1">Add screw drives</option><option value="2">Add connecting links</option><option selected value="3">Complete assembly</option></select></label></section>
+<section id="cycle-controls"><div class="group-label">Animation</div><div class="controls"><button id="play" class="primary">Play</button><button id="reset">Reset</button><button type="button" id="show-labels" aria-pressed="true">Labels</button></div><label>Time <input type="range" id="position" min="0" max="46" step=".025" value="0"></label><output id="values"></output></section>
+<section id="height-control"><div class="group-label">Machine controls</div><label><input type="checkbox" id="electric-bay"> Inspect electrical bay</label><label>Tool height <output id="height-value">0 mm</output><input type="range" id="height" min="-3" max="25" value="0" step="0.5"></label></section>
+<section id="part-inspector"><div class="group-label">Parts · Select a component</div><ul class="parts"><li><button type="button" data-part="frame" data-members="frame" data-name="Chassis" data-color="#404e60" aria-pressed="false"><b style="background:#404e60">1</b><span><span class="nm">Chassis</span><span class="ds">The welded base and uprights keep the spindle and both planar drives aligned.</span></span></button></li>
+<li><button type="button" data-part="zm" data-members="z zm zc" data-name="Z drive" data-color="#475592" aria-pressed="false"><b style="background:#475592">2</b><span><span class="nm">Z drive</span><span class="ds">The NEMA 23 motor turns the vertical screw through a coupling. The bolted supports and guides align the Z slide.</span></span></button></li>
+<li><button type="button" data-part="tool" data-members="head tool" data-name="Rotary tool" data-color="#296180" aria-pressed="false"><b style="background:#296180">3</b><span><span class="nm">Rotary tool</span><span class="ds">The clamps hold the cutting tool on the Z slide. The tool spins the cutter and the slide sets its height.</span></span></button></li>
+<li><button type="button" data-part="left" data-members="left right" data-name="Linear drives" data-color="#497b79" aria-pressed="false"><b style="background:#497b79">4</b><span><span class="nm">Linear drives</span><span class="ds">Each of the two parallel drives has guide rods and a screw. Their combined carriage travel positions the table in X and Y.</span></span></button></li>
+<li><button type="button" data-part="lm" data-members="lm rm" data-name="NEMA 34 motors" data-color="#375f8c" aria-pressed="false"><b style="background:#375f8c">5</b><span><span class="nm">NEMA 34 motors</span><span class="ds">Each motor independently drives one planar screw. One label represents both motors.</span></span></button></li>
+<li><button type="button" data-part="lc" data-members="lc rc" data-name="XY couplings" data-color="#ad6729" aria-pressed="false"><b style="background:#ad6729">6</b><span><span class="nm">XY couplings</span><span class="ds">Each coupling transmits torque from a NEMA 34 shaft to its screw.</span></span></button></li>
+<li><button type="button" data-part="slides" data-members="slides" data-name="P joints" data-color="#397879" aria-pressed="false"><b style="background:#397879">7</b><span><span class="nm">P joints</span><span class="ds">Each carriage forms a prismatic joint with its guides, allowing translation along one straight line.</span></span></button></li>
+<li><button type="button" data-part="pins" data-members="pins links" data-name="R joints and links" data-color="#a0633a" aria-pressed="false"><b style="background:#a0633a">8</b><span><span class="nm">R joints and links</span><span class="ds">The links rotate on pins directly above the carriages and meet at the table pivot. Each link spans 276 mm between pivot centres.</span></span></button></li>
+<li><button type="button" data-part="work" data-members="work blank" data-name="Worktable" data-color="#577588" aria-pressed="false"><b style="background:#577588">9</b><span><span class="nm">Worktable</span><span class="ds">The metal support carries a separate wooden blank beneath the spindle. The links position the table through its common pivot.</span></span></button></li>
+<li><button type="button" data-part="bay" data-members="bay" data-name="Electrical bay" data-color="#497588" aria-pressed="false"><b style="background:#497588">10</b><span><span class="nm">Electrical bay</span><span class="ds">The lower bay houses the power supplies, motor drivers and Arduino controller.</span></span></button></li></ul></section></aside></main>
+<script src="project-media/three.min.js"></script><script src="project-media/OrbitControls.js"></script><script src="router-3d.js?v=2f56c73179"></script><script src="router-motion.js?v=88fbf5fec0"></script></body></html>
